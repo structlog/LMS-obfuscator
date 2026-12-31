@@ -1,0 +1,77 @@
+// ==UserScript==
+// @name         Focus Shield
+// @namespace    local.focus-shield
+// @version      1.1.0
+// @description  Suppress selected focus, resize, visibility and page lifecycle events.
+// @match        https://examdesk-pied.vercel.app/*
+// @match        https://lms-event-tester.vercel.app/*
+// @run-at       document-start
+// @grant        none
+// @sandbox      raw
+// @inject-into  page
+// ==/UserScript==
+
+(() => {
+    'use strict';
+
+    const VERSION = '1.1.0';
+    const blocked = new Set([
+        'visibilitychange', 'webkitvisibilitychange', 'mozvisibilitychange',
+        'blur', 'focusout', 'pagehide', 'beforeunload', 'unload',
+        'freeze', 'resume'
+    ]);
+
+    // Install each getter on this document, then lock it.
+    function lockGetter(key, get) {
+        Object.defineProperty(document, key, {
+            get, set: undefined, configurable: true
+        });
+        Object.defineProperty(document, key, { configurable: false });
+    }
+
+    for (const key of ['hidden', 'webkitHidden', 'mozHidden', 'msHidden']) {
+        lockGetter(key, () => false);
+    }
+    for (const key of [
+        'visibilityState', 'webkitVisibilityState',
+        'mozVisibilityState', 'msVisibilityState'
+    ]) {
+        lockGetter(key, () => 'visible');
+    }
+    const hasFocus = () => true;
+    lockGetter('hasFocus', () => hasFocus);
+
+    function kill(event) {
+        event.stopImmediatePropagation();
+        event.preventDefault();
+    }
+    for (const type of blocked) {
+        window.addEventListener(type, kill, true);
+        document.addEventListener(type, kill, true);
+    }
+
+    function blockPageEvent(event) {
+        if (event.target === window || event.target === document) {
+            kill(event);
+        }
+    }
+    for (const type of ['focus', 'resize']) {
+        window.addEventListener(type, blockPageEvent, true);
+        document.addEventListener(type, blockPageEvent, true);
+    }
+
+    // Clear existing property handlers once.
+    window.onresize = document.onresize = document.onfocus = null;
+    window.onblur = window.onfocus = window.onbeforeunload = null;
+    window.onpagehide = window.onunload = null;
+    document.onvisibilitychange = document.onblur = document.onfocusout = null;
+
+    // Preserve the receiver and all arguments for every other event.
+    const original = EventTarget.prototype.addEventListener;
+    EventTarget.prototype.addEventListener = function addEventListener(type, listener) {
+        if (blocked.has(type)) return undefined;
+        return Reflect.apply(original, this, arguments);
+    };
+
+    console.log(`[Focus Shield] active v${VERSION}`);
+})();
