@@ -1,10 +1,9 @@
 // ==UserScript==
 // @name         Focus Shield
 // @namespace    local.focus-shield
-// @version      1.1.0
+// @version      1.1.4
 // @description  Suppress selected focus, resize, visibility and page lifecycle events.
-// @match        https://examdesk-pied.vercel.app/*
-// @match        https://lms-event-tester.vercel.app/*
+// @match        *://*/*
 // @run-at       document-start
 // @grant        none
 // @sandbox      raw
@@ -14,14 +13,37 @@
 (() => {
     'use strict';
 
-    const VERSION = '1.1.0';
+    const VERSION = '1.1.4';
+
+    const capture = { capture: true, passive: true };
+    const stop = event => event.stopImmediatePropagation();
+    for (const type of ['online', 'offline', 'popstate']) {
+        window.addEventListener(type, stop, capture);
+    }
+    for (const type of [
+        'copy', 'paste', 'contextmenu', 'fullscreenchange', 'webkitfullscreenchange',
+        'dragenter', 'drop', 'enterpictureinpicture', 'leavepictureinpicture',
+        'pip-enter', 'pip-leave'
+    ]) {
+        window.addEventListener(type, stop, capture);
+        document.addEventListener(type, stop, capture);
+    }
+    const shortcuts = new Set(['f', 'l', 'd']);
+    window.addEventListener('keydown', event => {
+        const key = (event.key || '').toLowerCase();
+        if (key === 'f12' || event.code === 'F12') return stop(event);
+        if (!event.ctrlKey && !event.metaKey) return;
+        if (event.altKey && ['i', 'j', 'c'].includes(key)) return stop(event);
+        if (event.shiftKey && ['3', '4', '5'].includes(key)) return stop(event);
+        if (!event.altKey && !event.shiftKey && shortcuts.has(key)) stop(event);
+    }, capture);
+
     const blocked = new Set([
         'visibilitychange', 'webkitvisibilitychange', 'mozvisibilitychange',
         'blur', 'focusout', 'pagehide', 'beforeunload', 'unload',
         'freeze', 'resume'
     ]);
 
-    // Install each getter on this document, then lock it.
     function lockGetter(key, get) {
         Object.defineProperty(document, key, {
             get, set: undefined, configurable: true
@@ -60,13 +82,11 @@
         document.addEventListener(type, blockPageEvent, true);
     }
 
-    // Clear existing property handlers once.
     window.onresize = document.onresize = document.onfocus = null;
     window.onblur = window.onfocus = window.onbeforeunload = null;
     window.onpagehide = window.onunload = null;
     document.onvisibilitychange = document.onblur = document.onfocusout = null;
 
-    // Preserve the receiver and all arguments for every other event.
     const original = EventTarget.prototype.addEventListener;
     EventTarget.prototype.addEventListener = function addEventListener(type, listener) {
         if (blocked.has(type)) return undefined;
