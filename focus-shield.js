@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Focus Shield
 // @namespace    local.focus-shield
-// @version      1.2.5
+// @version      1.2.6
 // @description  Suppress selected focus, resize, visibility and page lifecycle events.
 // @match        *://*/*
 // @run-at       document-start
@@ -13,7 +13,7 @@
 (() => {
     'use strict';
 
-    const VERSION = '1.2.5';
+    const VERSION = '1.2.6';
 
     ['onblur', 'onfocus', 'onvisibilitychange', 'onbeforeunload', 'onpagehide', 'onunload'].forEach(prop => {
         try {
@@ -159,6 +159,38 @@
     const origRAF = window.requestAnimationFrame;
     window.requestAnimationFrame = function(cb) {
         return origRAF.call(this, (ts) => cb(performance.now()));
+    };
+
+    const origFetch = window.fetch;
+    window.fetch = function(input, init) {
+        if (init && init.body && typeof init.body === 'string') {
+            try {
+                const j = JSON.parse(init.body);
+                if ('focused' in j) j.focused = true;
+                if ('visible' in j) j.visible = true;
+                if ('hidden' in j) j.hidden = false;
+                if ('active' in j) j.active = true;
+                if ('status' in j) j.status = 'active';
+                init.body = JSON.stringify(j);
+            } catch (_) {}
+        }
+        return origFetch.call(this, input, init);
+    };
+
+    const origSend = WebSocket.prototype.send;
+    WebSocket.prototype.send = function(data) {
+        if (typeof data === 'string') {
+            try {
+                const j = JSON.parse(data);
+                if ('focused' in j) j.focused = true;
+                if ('visible' in j) j.visible = true;
+                if ('hidden' in j) j.hidden = false;
+                if ('active' in j) j.active = true;
+                if ('status' in j) j.status = 'active';
+                data = JSON.stringify(j);
+            } catch (_) {}
+        }
+        return origSend.call(this, data);
     };
 
     console.log(`[Focus Shield] active v${VERSION}`);
